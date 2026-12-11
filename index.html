@@ -1,1 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Interactive PC build explorer</title>
+<meta name="claude:search" content="An interactive 3D PC build explorer on a white page. A detailed liquid-cooled gaming PC with RGB lighting is shown in a glass case. Hovering any piece lifts it and shows specs, price and power draw in a side panel, and an Explode button separates every part including the case panels. Similar to a PC part picker or 3D hardware configurator.">
+<style>
+:root{--bg:#ffffff;--panel:#fff;--ink:#14181d;--mute:#5b6672;--line:#e4e8ed;--acc:#0d9488;--accInk:#fff;--chip:#f2f4f7;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(ellipse at 38% 45%,#d9dde3 0%,#a3abb7 100%);color:#12161b;font:15px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 420px}
+.stage{position:relative;min-height:0;overflow:hidden}
+.credit{font-size:12px;margin-top:14px}.credit a{color:inherit}
+#detail{min-height:230px;transition:opacity .2s ease,transform .2s ease}
+#detail.out{opacity:0;transform:translateX(16px)}
+.pills{display:flex;flex-wrap:wrap;gap:4px 6px;margin-bottom:18px}
+.pill{padding:2px 14px 2px 0;font-size:15px;animation:pop .4s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i)*55ms)}
+.pill em{font-style:normal;color:#3d4651;margin-right:2px}
+.pill.kind{color:#0b5f58;font-weight:700}
+.pill.name{font-weight:700;font-size:20px}
+.pill.big{font-size:22px;font-weight:700;padding:2px 22px 2px 0}
+.why{animation:pop .4s ease both;animation-delay:calc(var(--i)*55ms);color:#1f262e;max-width:44ch;margin:0}
+@keyframes pop{from{opacity:0;transform:translateY(10px) scale(.94)}to{opacity:1;transform:none}}
+.panel h3,#list,#sum>:not(.credit){display:none}
+#sum{margin-top:auto}
+.panel .credit{color:#3b434d;padding-top:24px}
+.empty{color:#2b323b}
+#trouble{min-height:230px}
+.tin{animation:pop .35s ease both}
+.panel .th{margin:0 0 6px;font-size:22px;line-height:1.25}
+.tk{margin:0 0 6px;font-size:13px;font-weight:700;color:#b45309;letter-spacing:.02em}
+.tg{margin:0 0 8px;color:#3d4651;font-size:14px}
+.tp{margin:0 0 16px;max-width:44ch;color:#1f262e}
+.tb{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.faults{gap:2px}
+.faults button{background:transparent;border:0;border-bottom:1px solid rgba(20,28,38,.18);border-radius:0;width:100%;display:block;text-align:left;padding:9px 0}
+.faults button:hover{border-bottom-color:var(--acc)}
+.faults b{display:block;font-size:17px}
+.faults span{color:#3d4651;font-size:14px}
+.panel{color:#eef2f6;border-left:1px solid rgba(255,255,255,.08)}
+.panel .pill em,.panel .tg,.panel .faults span{color:#9fb0c2}
+.panel .pill.kind{color:#5eead4}
+.panel .why,.panel .tp,.panel .empty{color:#cfd8e2}
+.panel .tk{color:#fbbf24}
+.panel .th{color:#fff}
+.panel .faults button{color:#eef2f6;border-bottom-color:rgba(255,255,255,.14);box-shadow:none;backdrop-filter:none}
+.panel .faults button:hover{transform:none;box-shadow:none;border-bottom-color:#2dd4bf}
+.panel .credit{color:#8fa0b3}
+.panel .tb button{background:rgba(255,255,255,.08)}
+.panel .tb button[data-a="fixed"],.panel .tb button[data-a="pick"]{background:#2dd4bf;border-color:#2dd4bf;color:#06201d}
+.panel .tb button[data-a="prev"]{background:transparent;border-color:transparent;box-shadow:none;color:#9fb0c2}
+@media (prefers-reduced-motion:reduce){.pill,.why,.tin{animation:none}}
+#c{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#c.over{cursor:pointer}
+.hud{position:absolute;left:20px;right:20px;pointer-events:none}
+.hud.top{top:16px}
+.hud.bottom{bottom:16px;display:flex;gap:8px;pointer-events:none}
+.hud h1{margin:0;font-size:22px;letter-spacing:-.01em}
+.hud p{margin:2px 0 0;color:#2b323b;font-size:14px}
+button{font:inherit;font-weight:600;font-size:14px;color:#f1f5f9;background:rgba(27,34,43,.86);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:9px 18px;cursor:pointer;pointer-events:auto;box-shadow:0 2px 8px rgba(15,22,32,.25);transition:transform .15s ease,box-shadow .15s ease,background .15s ease,border-color .15s ease}
+button:hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(15,22,32,.3);border-color:#2dd4bf}
+button:active{transform:translateY(0) scale(.97)}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button[aria-pressed="true"].tgl{background:#2dd4bf;color:#06201d;border-color:#2dd4bf}
+#trb[aria-pressed="true"]{background:#f59e0b;border-color:#f59e0b;color:#1b1303}
+#nogl{position:absolute;inset:0;margin:auto;height:max-content;max-width:320px;text-align:center;color:var(--mute)}
+.panel{background:linear-gradient(180deg,#2a3441 0%,#1a212a 100%);overflow:auto;padding:72px 28px 24px;min-height:0;display:flex;flex-direction:column}
+.panel h2{margin:0;font-size:20px;line-height:1.25}
+.kind{margin:2px 0 14px;color:var(--mute)}
+.empty{color:var(--mute);margin:0 0 4px}
+dl{margin:0 0 14px;display:grid;grid-template-columns:auto 1fr;gap:6px 14px}
+dt{color:var(--mute)}dd{margin:0}
+.why{margin:0 0 14px;max-width:60ch}
+.stats{display:flex;gap:8px}
+.stats span{background:var(--chip);border-radius:6px;padding:4px 10px;font-size:14px}
+.panel h3{margin:24px 0 8px;font-size:15px}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+ul button{width:100%;display:flex;justify-content:space-between;text-align:left;border-color:transparent;background:var(--chip)}
+ul button.on{border-color:var(--acc)}
+.bar{height:8px;border-radius:4px;background:var(--chip);overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;background:var(--acc);border-radius:4px}
+.sum p{margin:0 0 4px}
+.mute{color:var(--mute)}
+#tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--acc);border-radius:6px;padding:3px 9px;font-size:13px;white-space:nowrap;transform:translate(14px,14px)}
+@media (max-width:820px){
+ body{grid-template-columns:1fr;grid-template-rows:58% minmax(0,1fr)}
+ .panel{padding:16px 16px 24px}
+ .hud{left:14px;right:14px}.hud h1{font-size:18px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main class="stage" id="stage">
+ <canvas id="c" aria-label="3D model of a PC build. Use the parts list to explore each component."></canvas>
+ <div class="hud top"><h1>Interactive PC build</h1><p>Hover any piece to lift it. Drag to rotate, scroll to zoom, then try Explode.</p></div>
+ <div class="hud bottom"><button class="tgl" id="exp" aria-pressed="false">Explode</button><button id="rst">Reset view</button><button class="tgl" id="trb" aria-pressed="false">Troubleshoot</button></div>
+ <div id="tip" hidden></div>
+ <p id="nogl" hidden>3D view needs WebGL, which this browser has turned off. The parts list still works.</p>
+</main>
+<aside class="panel">
+ <section id="detail" aria-live="polite"></section>
+ <section id="trouble" aria-live="polite" hidden></section>
+ <h3>Parts</h3>
+ <ul id="list"></ul>
+ <section class="sum" id="sum"></section>
+</aside>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script>
+(function(){
+"use strict";
+/* ---- Edit this block to match your real build ---- */
+var PARTS={
+ case:{name:"Dual-chamber glass case",kind:"Case",specs:[["Form factor","Dual-chamber mid-tower"],["Panels","Tempered glass front, top and side"],["Radiators","Side-mounted 360 mm"]],w:0,price:18500,why:"Separate chambers keep the PSU and cables out of sight and give the radiator its own airflow path."},
+ board:{name:"ATX motherboard",kind:"Motherboard",specs:[["Form factor","ATX with I/O cover"],["Memory","4 DIMM slots"],["Storage","M.2 NVMe slot"]],w:40,price:19000,why:"Plenty of ports and slots for a video editing machine, with room to grow."},
+ cpu:{name:"8-core desktop CPU",kind:"Processor",specs:[["Cores","8 cores / 16 threads"],["Boost","Up to 5 GHz"],["Cooling","Custom liquid loop"]],w:105,price:27500,why:"Fast on both single-core tasks and multi-threaded exports."},
+ cooling:{name:"Custom liquid cooling loop",kind:"Liquid cooling",specs:[["Radiator","360 mm, 3 fans"],["Pump","Pump and reservoir combo"],["Block","CPU water block"]],w:18,price:28000,why:"Keeps the CPU cool and quiet under long renders, and it looks great."},
+ ram:{name:"32 GB RGB memory",kind:"Memory",specs:[["Kit","4 × 8 GB"],["Speed","3600 MT/s"],["Lighting","Addressable RGB"]],w:14,price:10000,why:"32 GB leaves room for big timelines, with a RAM light bar to match the build."},
+ gpu:{name:"High-end graphics card",kind:"Graphics",specs:[["Memory","11 GB GDDR6"],["Length","About 300 mm"],["Power","2 × 8-pin"]],w:250,price:58000,why:"Hardware video encoding speeds up exports, and it handles 4K gaming."},
+ ssd:{name:"NVMe + SATA SSDs",kind:"Storage",specs:[["M.2","1 TB NVMe"],["2.5-inch","1 TB SATA"],["Use","System and projects"]],w:12,price:11500,why:"Fast scratch space keeps scrubbing through 4K footage smooth."},
+ psu:{name:"850 W modular PSU",kind:"Power supply",specs:[["Rating","80+ Gold"],["Cables","Fully modular"],["Capacity","850 W"]],w:0,cap:850,price:12500,why:"Headroom for a GPU upgrade, and modular cables keep the build tidy."},
+ fans:{name:"3 × 120 mm RGB fans",kind:"Case fans",specs:[["Mount","Radiator, push configuration"],["Control","PWM"],["Lighting","RGB ring"]],w:9,price:6000,why:"Quiet at idle and they push plenty of air through the radiator."}
+};
+var ORDER=["case","board","cpu","cooling","ram","gpu","ssd","psu","fans"];
+/* -------------------------------------------------- */
+
+var ACC=0x2dd4bf,reduce=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+var cv=document.getElementById("c"),stage=document.getElementById("stage");
+var hover=null,sel=null,exploded=false;
+
+/* ---------- panel ---------- */
+var hu=null,hg=null,U={},trActive=false,trGroup=null;
+var elDetail=document.getElementById("detail"),elList=document.getElementById("list"),elSum=document.getElementById("sum"),tip=document.getElementById("tip"),nogl=document.getElementById("nogl");
+function money(n){return "₹"+n.toLocaleString("en-IN")}
+function curGroup(){return hu?U[hu].group:(hg||sel)}
+var shownId,detTimer;
+function renderDetail(){
+ if(sel===shownId)return;
+ var first=shownId===undefined;shownId=sel;
+ clearTimeout(detTimer);
+ if(first||reduce){fillDetail();return}
+ elDetail.classList.add("out");
+ detTimer=setTimeout(function(){fillDetail();elDetail.classList.remove("out")},200);
+}
+function fillDetail(){
+ var id=sel,p=id&&PARTS[id];
+ if(!p){elDetail.innerHTML='<p class="empty">Click any part to see its details here.</p>';return}
+ var i=0,tot=0;ORDER.forEach(function(k){tot+=PARTS[k].price});
+ var pill=function(c,t){return '<span class="pill '+c+'" style="--i:'+(i++)+'">'+t+'</span>'};
+ elDetail.innerHTML='<div class="pills">'+pill("kind",p.kind)+pill("name",p.name)+p.specs.map(function(s){return pill("",'<em>'+s[0]+'</em> '+s[1])}).join("")+'</div><div class="pills">'+pill("big",money(p.price))+pill("big",p.cap?p.cap+" W capacity":p.w+" W draw")+pill("big",Math.round(p.price/tot*100)+"% of build")+'</div><p class="why" style="--i:'+(i++)+'">'+p.why+'</p>';return;
+ elDetail.innerHTML="<h2>"+p.name+'</h2><p class="kind">'+p.kind+"</p><dl>"+p.specs.map(function(s){return "<dt>"+s[0]+"</dt><dd>"+s[1]+"</dd>"}).join("")+'</dl><p class="why">'+p.why+'</p><div class="stats"><span>'+money(p.price)+"</span><span>"+(p.cap?p.cap+" W capacity":p.w+" W draw")+"</span></div>";
+}
+var listBtns={};
+function renderList(){
+ if(Object.keys(listBtns).length){ORDER.forEach(function(id){listBtns[id].className=(id===curGroup())?"on":"";listBtns[id].setAttribute("aria-pressed",id===sel)});return}
+ ORDER.forEach(function(id){
+  var b=document.createElement("button"),li=document.createElement("li");
+  b.innerHTML="<span>"+PARTS[id].kind+'</span><span class="mute">'+money(PARTS[id].price)+"</span>";
+  b.className="";b.setAttribute("aria-pressed",false);listBtns[id]=b;
+  b.onmouseenter=b.onfocus=function(){hg=id;refresh()};
+  b.onmouseleave=b.onblur=function(){hg=null;refresh()};
+  b.onclick=function(){select(id)};
+  li.appendChild(b);elList.appendChild(li);
+ });
+}
+(function(){
+ var tot=0,draw=0,cap=PARTS.psu.cap;
+ ORDER.forEach(function(k){tot+=PARTS[k].price;draw+=PARTS[k].w});
+ var load=draw/cap,msg=load<=.6?"Plenty of headroom for upgrades.":load<=.8?"Comfortable for this build.":"Tight. Consider a larger PSU.";
+ elSum.innerHTML='<h3>Build summary</h3><p>Total: <strong>'+money(tot)+'</strong></p><p>Estimated peak draw: <strong>'+draw+" W</strong> of "+cap+' W</p><div class="bar" role="img" aria-label="PSU load '+Math.round(load*100)+' percent"><i style="width:'+Math.min(100,load*100).toFixed(0)+'%"></i></div><p class="mute">'+Math.round(load*100)+"% load. "+msg+'</p><p class="mute credit">3D model: <a href="https://sketchfab.com/3d-models/dream-computer-setup-82f78bbaf2d34f01af854a52151dbf49" target="_blank" rel="noopener">Dream Computer Setup</a> by Daniel Cardona, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Optimized and split into parts for this page.</p>';
+})();
+function refresh(){
+ for(var k in U){var u=U[k];u.t=trActive?(u.group===trGroup?1:0):((k===hu||u.group===hg||u.group===sel)?1:0)}
+ renderDetail();renderList();
+}
+function setHover(id){if(hu!==id){hu=id;refresh()}}
+function select(g){if(trActive)return;sel=(g===sel)?null:g;refresh()}
+
+/* ---------- scene ---------- */
+function mk(w,h,fn){var c=document.createElement("canvas");c.width=w;c.height=h;fn(c.getContext("2d"),w,h);var t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t}
+var renderer,scene,cam,model,spinners=[],cyc=[],lights=[],count=0,ready=false,S=1,pendingPick=null;
+try{renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});}catch(e){nogl.hidden=false;renderer=null}
+
+/* Each entry: id, info group, label, model node names, explode offset (model units), glass flag.
+   Sub-parts are listed before the nodes that contain them. */
+var SPEC=[
+ ["cg","case","Tempered glass front",["GlassFront"],[0,0,22],1],
+ ["ct","case","Tempered glass top",["GlassTop"],[0,15,8],1],
+ ["cs","case","Tempered glass side",["GlassSide"],[16,0,8],1],
+ ["cz","case","Front screws",["Front_Screws"],[0,0,17]],
+ ["cy","case","Top screws",["Top_Screws"],[0,12,4]],
+ ["cx","case","Side screws",["Side_Screws"],[12,0,4]],
+ ["r1","case","Corner rod",["TopLeftRod"],[-6,8,3]],
+ ["r2","case","Corner rod",["TopRightRod"],[6,8,3]],
+ ["r3","case","Corner rod",["BottomLeftRod"],[-6,-8,3]],
+ ["r4","case","Corner rod",["BottomRightRod"],[6,-8,3]],
+ ["gc","gpu","GPU riser cable",["GPUConnect"],[-3,-7,3]],
+ ["cb","case","Case frame and back panel",["Case_Box"],[0,0,-10]],
+ ["bp","board","Motherboard",["MotherBoard"],[-4,2,4]],
+ ["pc","cpu","CPU",["CPU"],[-3,4,9]],
+ ["wb","cooling","CPU water block",["WaterBlock"],[-2,5,14]],
+ ["m2","ssd","M.2 SSD",["M2"],[-5,-3,6]],
+ ["gl","gpu","Graphics card fan",["LeftFan"],[-2,-5,16],0,1],
+ ["gr","gpu","Graphics card fan",["RightFan"],[2,-5,16],0,1],
+ ["gb","gpu","Graphics card",["RTX2080ti"],[0,-6,10]],
+ ["a0","ram","Memory stick 1",["RAM"],[-1,6,6]],
+ ["a1","ram","Memory stick 2",["RAM1"],[0,6,8.2]],
+ ["a2","ram","Memory stick 3",["RAM2"],[1,6,10.4]],
+ ["a3","ram","Memory stick 4",["RAM3"],[2,6,12.6]],
+ ["sd","ssd","2.5-inch SSD",["SSD"],[4,6,9]],
+ ["rd","cooling","Radiator",["Radiator"],[5,0,3]],
+ ["f0","fans","Radiator fan 1",["Corsair_Fan"],[9,3,10],0,2],
+ ["f1","fans","Radiator fan 2",["Corsair_Fan1"],[9,0,12.5],0,2],
+ ["f2","fans","Radiator fan 3",["Corsair_Fan2"],[9,-3,15],0,2],
+ ["pp","cooling","Pump and reservoir",["Res_Pump"],[6,-8,9]],
+ ["tb","cooling","Coolant tubing and fittings",["WaterCooling"],[3,-3,7]],
+ ["ps","psu","Power supply",["PSU"],[-2,-8,8]]
+];
+
+function build(root){
+ var find=function(n,from){return (from||root).getObjectByName(n)};
+ root.updateMatrixWorld(true);
+ model=new THREE.Group();
+ var glassMat=new THREE.MeshStandardMaterial({color:0xcfe6f5,transparent:true,opacity:.1,roughness:.05,metalness:.2,depthWrite:false,side:THREE.DoubleSide});
+ SPEC.forEach(function(sp){
+  var id=sp[0],w=new THREE.Group(),cache={},glass=sp[5],mode=sp[6],spinTarget=null,found=false;
+  sp[3].forEach(function(n){var o=find(n);if(o){w.attach(o);found=true}});
+  if(!found)return;
+  if(mode===1)spinTarget=w.children[0];
+  if(mode===2)spinTarget=find("Fan2",w);
+  if(spinTarget){
+   var c=new THREE.Box3().setFromObject(spinTarget).getCenter(new THREE.Vector3()),p=new THREE.Group();
+   p.position.copy(c);w.add(p);p.attach(spinTarget);spinners.push(p);
+  }
+  model.add(w);
+  var u={g:w,ex:new THREE.Vector3(sp[4][0],sp[4][1],sp[4][2]),h:0,t:0,noLift:id==="cb"||!!glass,group:sp[1],name:sp[2],mats:[],d:count++*.011};
+  w.traverse(function(o){
+   if(!o.isMesh)return;
+   o.userData.unit=id;
+   if(glass){o.userData.glass=true;o.material=glassMat;o.renderOrder=2;return}
+   var m=o.material,k=m.uuid;
+   if(!cache[k]){
+    var cm=m.clone();
+    if(m.name==="RGBM"){cm.userData.glow=true;cyc.push({m:cm,mesh:o})}else u.mats.push(cm);
+    cache[k]=cm;
+   }
+   o.material=cache[k];
+  });
+  U[id]=u;
+ });
+ /* normalise size and centre */
+ var box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3()),ctr=box.getCenter(new THREE.Vector3());
+ S=10.5/size.y;model.scale.setScalar(S);model.position.copy(ctr).multiplyScalar(-S);
+ scene.add(model);model.updateMatrixWorld(true);
+ cyc.forEach(function(c){var v=new THREE.Vector3();c.mesh.getWorldPosition(v);c.off=v.x*.05+v.y*.04});
+ ready=true;nogl.hidden=true;refresh();
+}
+
+if(renderer){
+ scene=new THREE.Scene();
+ cam=new THREE.PerspectiveCamera(35,1,.1,300);
+ renderer.outputEncoding=THREE.sRGBEncoding;
+ renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+ renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+ /* bright studio reflections for the glossy black parts */
+ var et=mk(512,256,function(x,w,h){
+  var g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,"#dfe7f2");g.addColorStop(.5,"#ffffff");g.addColorStop(1,"#6f7a8a");x.fillStyle=g;x.fillRect(0,0,w,h);
+  x.fillStyle="#ffffff";x.fillRect(40,30,150,70);x.fillRect(330,40,120,60);
+  x.fillStyle="#2dd4bf";x.fillRect(250,20,12,180);x.fillStyle="#c026d3";x.fillRect(470,30,10,170);x.fillStyle="#3b82f6";x.fillRect(8,30,10,170);
+ });
+ et.mapping=THREE.EquirectangularReflectionMapping;
+ var pm=new THREE.PMREMGenerator(renderer);scene.environment=pm.fromEquirectangular(et).texture;
+ scene.add(new THREE.HemisphereLight(0xffffff,0x8a94a3,.55));
+ var dl=new THREE.DirectionalLight(0xffffff,.8);dl.position.set(6,10,12);scene.add(dl);
+ [[-2,1,3,0],[3,-2,3,.5]].forEach(function(a){var l=new THREE.PointLight(0xffffff,1.4,16);l.position.set(a[0],a[1],a[2]);l.userData.off=a[3];scene.add(l);lights.push(l)});
+ nogl.textContent="Loading the 3D model…";nogl.hidden=false;
+ try{
+  window.createImageBitmap=undefined;
+  fetch("model.glb").then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.arrayBuffer()}).then(function(buf){new THREE.GLTFLoader().parse(buf,"",function(gltf){try{build(gltf.scene)}catch(e){console.error(e);nogl.textContent="The 3D model could not be built in this browser.";nogl.hidden=false}},function(e){console.error(e);nogl.textContent="The 3D model could not be loaded.";nogl.hidden=false});}).catch(function(e){console.error(e);nogl.textContent="The 3D model could not be loaded. Open this page through a web server, not as a local file.";nogl.hidden=false});
+ }catch(e){console.error(e);nogl.textContent="The 3D model could not be loaded.";nogl.hidden=false}
+}
+
+/* ---------- camera ---------- */
+var yaw=.5,pitch=.2,dist=24,touched=false,tg=new THREE.Vector3(0,0,0),ex=0;
+function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+function placeCam(t){
+ var y=yaw+((touched||reduce)?0:Math.sin(t*.4)*.12),d=dist*(1+.9*ex);
+ tg.z=ex*3;
+ cam.position.set(tg.x+d*Math.sin(y)*Math.cos(pitch),tg.y+d*Math.sin(pitch),tg.z+d*Math.cos(y)*Math.cos(pitch));
+ cam.lookAt(tg);
+}
+document.getElementById("rst").onclick=function(){yaw=.5;pitch=.2;dist=24;touched=false};
+var expBtn=document.getElementById("exp");
+expBtn.onclick=function(){exploded=!exploded;expBtn.setAttribute("aria-pressed",exploded);expBtn.textContent=exploded?"Assemble":"Explode"};
+
+/* ---------- troubleshooting mode ---------- */
+var FAULTS=[
+ {name:"No display",blurb:"The PC powers on but the monitor shows nothing",end:"Most no-display faults come down to a cable, the GPU or the RAM. If it still fails, test the GPU and RAM in another PC.",steps:[
+  {g:"gpu",t:"Check the monitor cable",x:"Make sure the cable is plugged into the graphics card, not the motherboard. Try another cable or port, and check the monitor input source."},
+  {g:"gpu",t:"Reseat the graphics card",x:"Power off and unplug. Press the card firmly into its slot until the latch clicks, and reseat both PCIe power cables."},
+  {g:"ram",t:"Reseat the memory",x:"Remove the sticks and push them back until both clips click. Then try one stick at a time to find a bad stick or slot."},
+  {g:"cpu",t:"Check the CPU",x:"Look for bent pins or an uneven cooler mount. A loose water block can stop a PC from starting up properly."},
+  {g:"board",t:"Reset the BIOS",x:"Unplug power and clear the CMOS with the jumper or button, or take out the coin battery for a minute. Then check the debug LEDs or beep codes."}]},
+ {name:"Won\u2019t power on",blurb:"Nothing happens when you press the power button",end:"A dead PSU or a loose cable is behind most no-power faults. If it still won\u2019t start, the motherboard may need replacing.",steps:[
+  {g:"psu",t:"Check the power source",x:"Check the wall socket, the power cable and the switch on the back of the PSU. Try a different cable or socket."},
+  {g:"psu",t:"Test the PSU",x:"With the PSU unplugged from the parts, use a PSU tester or the paperclip test. If the fan doesn\u2019t spin or the test fails, the PSU is likely dead."},
+  {g:"board",t:"Check the main cables",x:"Make sure the 24-pin and CPU 8-pin cables are fully clicked in, and the front panel power switch is on the right pins. Try briefly shorting the power pins with a screwdriver."},
+  {g:"ram",t:"Strip it down",x:"Remove everything except the CPU, one RAM stick and the graphics card. Add parts back one at a time until the fault returns."},
+  {g:"board",t:"Inspect the motherboard",x:"Look for burn marks, bulging capacitors, or an extra standoff touching the back of the board, which can short it."}]},
+ {name:"Random restarts",blurb:"The PC reboots or shuts down without warning",end:"Heat, power and memory cause most random restarts. Check Windows Event Viewer for Kernel-Power errors, which often point to the PSU.",steps:[
+  {g:"cpu",t:"Check the CPU temperature",x:"Watch the temperature in HWMonitor while stressing the CPU. Near 95 \u00b0C it will shut down to protect itself."},
+  {g:"cooling",t:"Check the cooling loop",x:"Make sure the pump is running and the tubes feel warm. A stalled pump makes the CPU overheat within seconds."},
+  {g:"psu",t:"Check the power supply",x:"Reseat all the power cables. A PSU that can\u2019t handle load spikes can restart the PC under heavy use. Try a known-good unit if you can."},
+  {g:"ram",t:"Test the memory",x:"Run Windows Memory Diagnostic or MemTest86 overnight. Turn off XMP and test again at default speeds."},
+  {g:"gpu",t:"Check the graphics card",x:"Reinstall the drivers with DDU, then run a GPU stress test and watch for crashes or visual glitches."}]},
+ {name:"High temperatures",blurb:"Fans roar and the parts run hot",end:"Dust, fan direction and thermal paste cause most heat problems. Compare idle and load temperatures before and after each fix.",steps:[
+  {g:"fans",t:"Check the fans",x:"Make sure every fan spins and points the right way: intake at the front and radiator, exhaust at the rear and top. Set a sensible fan curve in the BIOS."},
+  {g:"cooling",t:"Check the pump and radiator",x:"Confirm the pump runs and coolant is flowing. Clean the dust off the radiator fins, and bleed out any trapped air."},
+  {g:"cpu",t:"Remount the water block",x:"Refit the block with a pea-sized dot of fresh thermal paste. Tighten the screws evenly in a cross pattern."},
+  {g:"gpu",t:"Clean the graphics card",x:"Blow the dust out of the heatsink and fans, and check the fan curve. A card more than three years old may need new thermal paste."},
+  {g:"case",t:"Improve case airflow",x:"Keep cables away from the intake, clean the dust filters and leave a few centimetres of space around the case."}]},
+ {name:"Games crash or stutter",blurb:"Frame drops, freezes or crashes while playing",end:"Drivers, heat and memory settings cause most crashes. If only one game crashes, verify its files or try another version.",steps:[
+  {g:"gpu",t:"Check drivers and GPU temperature",x:"Do a clean driver install with DDU, then watch GPU temperature and clock speed. A hot card slows itself down."},
+  {g:"ram",t:"Check the memory settings",x:"Turn on XMP or EXPO for rated speeds, or turn it off if the crashes began after enabling it. Run MemTest86 to rule out bad memory."},
+  {g:"ssd",t:"Check the storage",x:"Make sure the game drive isn\u2019t nearly full and check its health in CrystalDiskInfo. A failing drive causes stutters and long loads."},
+  {g:"psu",t:"Check power delivery",x:"Give the GPU separate PCIe cables instead of one daisy-chained cable. Weak power under load can cause crashes."},
+  {g:"cpu",t:"Check for CPU throttling",x:"Watch CPU clocks and temperature while gaming. A hot CPU or heavy background apps can cause stutter."}]}
+];
+var trEl=document.getElementById("trouble"),trBtn=document.getElementById("trb"),trF=null,trI=0,trDone=false;
+function trRender(){
+ var h,s;
+ if(!trF){
+  h='<h2 class="th">What is going wrong?</h2><p class="tp">Pick a fault. The suspect parts light up one at a time.</p><ul class="faults">'+FAULTS.map(function(f,i){return '<li><button data-f="'+i+'"><b>'+f.name+'</b><span>'+f.blurb+'</span></button></li>'}).join("")+'</ul>';
+ }else if(trDone){
+  s=trF.steps[trI];
+  h='<p class="tk">'+trF.name+'</p><h2 class="th">Fixed</h2><p class="tp">The culprit was: <strong>'+s.t+'</strong> ('+PARTS[s.g].kind+'). Next time, check this one first.</p><div class="tb"><button data-a="pick">Try another fault</button><button data-a="prev">Not quite, go back</button></div>';
+ }else if(trI>=trF.steps.length){
+  h='<p class="tk">'+trF.name+'</p><h2 class="th">Out of easy fixes</h2><p class="tp">'+trF.end+'</p><div class="tb"><button data-a="prev">Back</button><button data-a="pick">Try another fault</button></div>';
+ }else{
+  s=trF.steps[trI];
+  h='<p class="tk">'+trF.name+' \u00b7 Step '+(trI+1)+' of '+trF.steps.length+'</p><h2 class="th">'+s.t+'</h2><p class="tg">Suspect: '+PARTS[s.g].kind+'</p><p class="tp">'+s.x+'</p><div class="tb"><button data-a="fixed">That fixed it</button><button data-a="next">Still broken, next step</button></div><div class="tb"><button data-a="prev">Back</button></div>';
+ }
+ trEl.innerHTML='<div class="tin">'+h+'</div>';
+}
+function trSync(){
+ trGroup=(trF&&!trDone&&trI<trF.steps.length)?trF.steps[trI].g:null;
+ refresh();trRender();
+}
+trEl.onclick=function(e){
+ var b=e.target.closest("button");if(!b)return;
+ var a=b.getAttribute("data-a"),f=b.getAttribute("data-f");
+ if(f!==null){trF=FAULTS[+f];trI=0;trDone=false}
+ else if(a==="next"){trI++}
+ else if(a==="prev"){if(trDone)trDone=false;else if(trI>0)trI--;else trF=null}
+ else if(a==="fixed"){trDone=true}
+ else if(a==="pick"){trF=null;trI=0;trDone=false}
+ trSync();
+};
+trBtn.onclick=function(){
+ trActive=!trActive;trBtn.setAttribute("aria-pressed",trActive);trBtn.textContent=trActive?"Exit troubleshooting":"Troubleshoot";
+ trF=null;trI=0;trDone=false;hu=null;hg=null;sel=null;
+ elDetail.hidden=trActive;trEl.hidden=!trActive;
+ if(trActive){exploded=false;expBtn.setAttribute("aria-pressed",false);expBtn.textContent="Explode"}
+ tip.hidden=true;trSync();
+};
+
+/* ---------- input ---------- */
+var ray=new THREE.Raycaster(),mouse=new THREE.Vector2(),down=null,moved=false;
+function pick(e){
+ if(!ready)return null;
+ var r=cv.getBoundingClientRect(),hits,k,o;
+ mouse.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);
+ ray.setFromCamera(mouse,cam);
+ hits=ray.intersectObject(model,true);
+ for(k=0;k<hits.length;k++){
+  o=hits[k].object;
+  if(o.userData.glass&&ex<.5)continue;
+  if(o.userData.unit)return o.userData.unit;
+ }
+ return null;
+}
+function showTip(id,e){
+ if(!id){tip.hidden=true;return}
+ var r=stage.getBoundingClientRect();tip.textContent=U[id].name;tip.style.left=(e.clientX-r.left)+"px";tip.style.top=(e.clientY-r.top)+"px";tip.hidden=false;
+}
+if(renderer){
+ cv.addEventListener("pointerdown",function(e){down={x:e.clientX,y:e.clientY};moved=false;touched=true;pendingPick=null;tip.hidden=true;cv.setPointerCapture(e.pointerId)});
+ cv.addEventListener("pointermove",function(e){
+  if(down){
+   var dx=e.clientX-down.x,dy=e.clientY-down.y;
+   if(Math.abs(dx)+Math.abs(dy)>4)moved=true;
+   if(moved){yaw-=dx*.008;pitch=clamp(pitch+dy*.006,-.55,1.1);down.x=e.clientX;down.y=e.clientY}
+  }else if(e.pointerType==="mouse"){pendingPick={x:e.clientX,y:e.clientY}}
+ });
+ cv.addEventListener("pointerup",function(e){if(down&&!moved){var id=pick(e);if(id)select(U[id].group);else select(sel)}down=null});
+ cv.addEventListener("pointerleave",function(e){if(e.pointerType==="mouse"){pendingPick=null;setHover(null);tip.hidden=true;cv.className=""}});
+ cv.addEventListener("wheel",function(e){e.preventDefault();touched=true;dist=clamp(dist*(1+e.deltaY*.001),12,38)},{passive:false});
+ new ResizeObserver(function(){
+  var w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;
+  renderer.setSize(w,h,false);cam.aspect=w/h;cam.fov=w/h<1?50:35;cam.updateProjectionMatrix();
+ }).observe(stage);
+}
+
+/* ---------- loop ---------- */
+var last=performance.now(),tmp=new THREE.Color(),hl=new THREE.Color(0x14b8a6),exT=0;
+function frame(now){
+ requestAnimationFrame(frame);
+ var dt=Math.min((now-last)/1000,.05),t=now/1000,k,u,e,s,id;last=now;
+ exT+=((exploded?1:0)-exT)*(1-Math.exp(-dt*(reduce?30:2.2)));ex=exT;
+ if(pendingPick){id=pick(pendingPick);setHover(id);showTip(id,pendingPick);cv.className=id?"over":"";pendingPick=null}
+ if(ready){
+  hl.setHex(trActive?0xf97316:0x14b8a6);
+  for(k in U){
+   u=U[k];u.h+=(u.t-u.h)*(1-Math.exp(-dt*10));
+   s=clamp((ex-u.d)/(1-u.d),0,1);s=s*s*(3-2*s);
+   u.g.position.set(u.ex.x*s,u.ex.y*s,u.ex.z*s+(u.noLift?0:.45/S*u.h));
+   e=(trActive?.55+.3*Math.sin(t*5):.35)*u.h;u.mats.forEach(function(m){if(m.emissive){m.emissive.copy(hl);m.emissiveIntensity=e}});
+  }
+  if(!reduce){
+   spinners.forEach(function(r){r.rotation.z-=dt*5});
+   cyc.forEach(function(c){tmp.setHSL((t*.1+c.off)%1,.9,.55);c.m.color.copy(tmp);c.m.emissive.copy(tmp);c.m.emissiveIntensity=1.4});
+   lights.forEach(function(l){l.color.setHSL((t*.1+l.userData.off)%1,.9,.55)});
+  }
+ }
+ placeCam(t);renderer.render(scene,cam);
+}
+refresh();
+if(renderer)requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
